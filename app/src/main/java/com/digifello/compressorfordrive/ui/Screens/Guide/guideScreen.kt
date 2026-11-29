@@ -94,7 +94,12 @@ fun GuideScreen(onBack: () -> Unit) {
                 "Many files: run it more than once",
                 "Android allows only 2,000 files per permission request, so one run handles up to 2,000 files. " +
                         "If you have more, the app tells you how many runs you need. When a run finishes, tap Scan " +
-                        "again and start the next one. Files that are already done are skipped automatically."
+                        "again and start the next one.\n\n" +
+                        "Files that are already compressed are never taken again, so each run picks up new files. " +
+                        "The app remembers them on this phone, and every compressed photo also carries a small tag " +
+                        "inside the file, so it is still recognised after a reinstall. A file that could not be " +
+                        "shrunk is also remembered and left alone. If you later choose a stronger level, files done " +
+                        "at a lighter level can be compressed again."
             )
 
             GuideSection(

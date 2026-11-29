@@ -202,23 +202,15 @@ class Compressor(context: Context) {
      * True when this photo carries our marker from an earlier run at the same or a stronger level.
      * The marker lives inside the file, so it still works after reinstalling the app or moving the photo.
      */
-    private fun isAlreadyCompressed(file: File, level: CompressionLevel): Boolean = try {
-        val tag = ExifInterface(file.absolutePath).getAttribute(ExifInterface.TAG_SOFTWARE).orEmpty()
-        if (!tag.startsWith(MARKER_PREFIX)) false
-        else {
-            val doneLevel = CompressionLevel.entries.firstOrNull { tag.endsWith("level=${it.name}") }
-            doneLevel != null && doneLevel.ordinal >= level.ordinal
-        }
-    } catch (_: Exception) {
-        false
-    }
+    private fun isAlreadyCompressed(file: File, level: CompressionLevel): Boolean =
+        CompressionMarker.covers(CompressionMarker.readLevel(file), level)
 
     private fun copyExif(from: File, to: File, level: CompressionLevel) {
         try {
             val src = ExifInterface(from.absolutePath)
             val dst = ExifInterface(to.absolutePath)
             for (tag in EXIF_TAGS) src.getAttribute(tag)?.let { dst.setAttribute(tag, it) }
-            dst.setAttribute(ExifInterface.TAG_SOFTWARE, "$MARKER_PREFIX/1 level=${level.name}")
+            dst.setAttribute(ExifInterface.TAG_SOFTWARE, CompressionMarker.tag(level))
             dst.saveAttributes()
         } catch (_: Exception) {
         }
@@ -365,8 +357,6 @@ class Compressor(context: Context) {
         const val HEADER_SCAN_BYTES = 256 * 1024
 
         val EXTRA_MARKERS = listOf("MotionPhoto", "MicroVideo", "hdrgm", "GainMap")
-
-        const val MARKER_PREFIX = "CompressorForDrive"
 
         val EXIF_TAGS = listOf(
             ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED,

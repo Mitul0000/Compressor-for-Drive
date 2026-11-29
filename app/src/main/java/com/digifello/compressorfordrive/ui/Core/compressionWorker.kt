@@ -157,6 +157,8 @@ class CompressionWorker(context: Context, params: WorkerParameters) : CoroutineW
                 return
             }
             // A file that could not be shrunk, or failed, only adds to the count: the run carries on.
+            // A failed file is remembered too, so it does not take a place in the next run again.
+            if (result.kind == Kind.FAILED) store.markSkipped(media, level)
             finish(result, media.name, media.isVideo)
         }
 

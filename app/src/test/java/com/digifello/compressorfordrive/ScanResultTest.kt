@@ -43,8 +43,18 @@ class ScanResultTest {
         val original = photo(1, 4 * mb)
         s.markCompressed(original, 2 * mb, CompressionLevel.BALANCED)
 
-        assertFalse(photo(1, 2 * mb).isCandidate(s, CompressionLevel.MAX_SAVING))
+        assertFalse(photo(1, 2 * mb).isCandidate(s, CompressionLevel.BALANCED))
+        assertFalse(photo(1, 2 * mb).isCandidate(s, CompressionLevel.PRESERVED)) // a lighter level is already covered
+        assertTrue(photo(1, 2 * mb).isCandidate(s, CompressionLevel.MAX_SAVING)) // a stronger level may try again
         assertTrue(photo(1, 5 * mb).isCandidate(s, CompressionLevel.BALANCED)) // edited since
+    }
+
+    @Test
+    fun compressedFileStaysDoneWhileTheGalleryStillShowsTheOldSize() {
+        val s = store()
+        s.markCompressed(photo(1, 4 * mb), 2 * mb, CompressionLevel.BALANCED)
+
+        assertFalse(photo(1, 4 * mb).isCandidate(s, CompressionLevel.BALANCED))
     }
 
     @Test

@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.digifello.compressorfordrive.ui.Core.AppSettings
 import com.digifello.compressorfordrive.ui.Core.CompressionLevel
+import com.digifello.compressorfordrive.ui.Core.CompressionMarker
 import com.digifello.compressorfordrive.ui.Core.CompressionWorker
 import com.digifello.compressorfordrive.ui.Core.DeviceStorage
 import com.digifello.compressorfordrive.ui.Core.KindSummary
@@ -157,12 +158,26 @@ class HomeViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(phase = Phase.Scanning, scan = null, error = null) }
             try {
-                val outcome = withContext(Dispatchers.IO) {
-                    LocalScanner(app).scan().classify(ProcessedStore.forApp(app), s.level)
-                }
+                val store = ProcessedStore.forApp(app)
+                val outcome = withContext(Dispatchers.IO) { LocalScanner(app).scan().classify(store, s.level) }
                 val photosOnly = s.photosOnly
-                candidates = if (photosOnly) outcome.candidates.filter { !it.isVideo } else outcome.candidates
-                val summary = if (photosOnly) outcome.summary.copy(videos = KindSummary(0, 0)) else outcome.summary
+                val ordered = if (photosOnly) outcome.candidates.filter { !it.isVideo } else outcome.candidates
+                var summary = if (photosOnly) outcome.summary.copy(videos = KindSummary(0, 0)) else outcome.summary
+
+                // Photos that carry our tag from an earlier run (or an earlier install) are not taken again.
+                val (remaining, tagged) = CompressionMarker.dropAlreadyCompressed(
+                    app.contentResolver, ordered, s.level, store, MAX_FILES_PER_RUN,
+                )
+                if (tagged.isNotEmpty()) {
+                    summary = summary.copy(
+                        photos = KindSummary(
+                            (summary.photos.count - tagged.size).coerceAtLeast(0),
+                            (summary.photos.bytes - tagged.sumOf { it.size }).coerceAtLeast(0),
+                        ),
+                        skipped = KindSummary(summary.skipped.count + tagged.size, summary.skipped.bytes + tagged.sumOf { it.size }),
+                    )
+                }
+                candidates = remaining
                 _state.update {
                     it.copy(phase = Phase.Scanned, scan = summary, storage = DeviceStorage.read(), result = null)
                 }
