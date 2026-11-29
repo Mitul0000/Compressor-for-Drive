@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.digifello.compressorfordrive.ui.Screens.Guide.GuideScreen
 import com.digifello.compressorfordrive.ui.Screens.Home.HomeScreen
 import com.digifello.compressorfordrive.ui.Screens.Home.HomeViewModel
 import com.digifello.compressorfordrive.ui.Screens.Splash.SplashScreen
@@ -79,7 +80,8 @@ fun AppNavGraph() {
                     },
                 )
             }
-            composable(Routes.HOME) { HomeScreen(homeVm) }
+            composable(Routes.HOME) { HomeScreen(homeVm, onOpenGuide = { navController.navigate(Routes.GUIDE) }) }
+            composable(Routes.GUIDE) { GuideScreen(onBack = { navController.popBackStack() }) }
             composable(Routes.TEST) { TestScreen(testVm) }
         }
     }

@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +68,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-fun HomeScreen(vm: HomeViewModel) {
+fun HomeScreen(vm: HomeViewModel, onOpenGuide: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var confirmStart by remember { mutableStateOf(false) }
@@ -97,11 +99,23 @@ fun HomeScreen(vm: HomeViewModel) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
 
+    // While compressing, keep the screen on so the phone treats the app as the one in use. Apps on screen get
+    // the full processor, apps in the background are slowed down by Android.
+    val view = LocalView.current
+    val running = state.phase == Phase.Running
+    DisposableEffect(running) {
+        view.keepScreenOn = running
+        onDispose { view.keepScreenOn = false }
+    }
+
     HomeContent(
         state = state,
         actions = Actions(
             onGrantAccess = { permissionLauncher.launch(MediaAccess.permissionsToRequest()) },
             onLevel = vm::setLevel,
+            onPhotosOnly = vm::setPhotosOnly,
+            onGuideRead = vm::setGuideRead,
+            onOpenGuide = onOpenGuide,
             onScan = vm::scan,
             onStart = { confirmStart = true },
             onStop = vm::stop,
@@ -134,6 +148,9 @@ fun HomeScreen(vm: HomeViewModel) {
 
 private class Actions(
     val onGrantAccess: () -> Unit,
+    val onPhotosOnly: (Boolean) -> Unit,
+    val onGuideRead: (Boolean) -> Unit,
+    val onOpenGuide: () -> Unit,
     val onLevel: (CompressionLevel) -> Unit,
     val onScan: () -> Unit,
     val onStart: () -> Unit,
@@ -145,7 +162,12 @@ private class Actions(
 @Composable
 private fun HomeContent(state: HomeUiState, actions: Actions) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Storage Compressor") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Storage Compressor") },
+                actions = { TextButton(onClick = actions.onOpenGuide) { Text("How to use") } },
+            )
+        },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         Column(
@@ -156,33 +178,33 @@ private fun HomeContent(state: HomeUiState, actions: Actions) {
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             state.error?.let { ErrorBanner(it, actions.onDismissError) }
-            OfflineCard()
+            KeepOpenBanner()
             if (!state.hasAccess) AccessSection(actions.onGrantAccess)
             StorageSection(state)
             QualitySection(state, actions.onLevel)
+            OptionsSection(state, actions.onPhotosOnly)
             ScanSection(state, actions.onScan)
             EstimateSection(state)
-            ActionSection(state, actions.onStart, actions.onStop)
+            ActionSection(state, actions.onStart, actions.onStop, actions.onGuideRead, actions.onOpenGuide)
             ResultSection(state)
         }
     }
 }
 
 @Composable
-private fun OfflineCard() {
+private fun KeepOpenBanner() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "Works completely offline",
+                "Keep this screen open",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Text(
-                "No account, no internet permission, no uploads. Everything is compressed on this phone " +
-                        "and your files never leave it.",
+                "Compression is much slower in the background. Keep the app open on screen while it works.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -193,7 +215,7 @@ private fun OfflineCard() {
 @Composable
 private fun AccessSection(onGrant: () -> Unit) {
     Section("Access") {
-        Note("To find and shrink your photos and videos, the app needs permission to see them. They stay on your phone.")
+        Note("Needed to find your photos and videos. They stay on your phone.")
         Button(onClick = onGrant, modifier = Modifier.fillMaxWidth()) { Text("Allow access to photos and videos") }
     }
 }
@@ -232,21 +254,20 @@ internal fun LevelPicker(selected: CompressionLevel, enabled: Boolean, onLevel: 
     Column(modifier = Modifier.selectableGroup().alpha(if (enabled) 1f else 0.5f)) {
         LevelOption(
             "Quality preserved",
-            "Looks identical to the original. PNG files are shrunk with no loss at all. Smallest saving.",
+            "Looks identical. Smallest saving.",
             CompressionLevel.PRESERVED, selected, enabled, onLevel,
         )
         LevelOption(
             "Balanced (recommended)",
-            "A slight loss you are unlikely to notice. Good saving.",
+            "Good saving, hard to notice.",
             CompressionLevel.BALANCED, selected, enabled, onLevel,
         )
         LevelOption(
             "Max storage",
-            "Frees the most space, with a small drop in quality. Videos are capped at 1080p.",
+            "Most space, small drop in quality.",
             CompressionLevel.MAX_SAVING, selected, enabled, onLevel,
         )
     }
-    Note("Each result is checked against the original. Files that would look noticeably worse are left untouched.")
 }
 
 @Composable
@@ -274,6 +295,24 @@ internal fun LevelOption(
 }
 
 @Composable
+private fun OptionsSection(state: HomeUiState, onPhotosOnly: (Boolean) -> Unit) {
+    val enabled = state.phase != Phase.Running
+    Section("Options") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (enabled) 1f else 0.5f)
+                .toggleable(value = state.photosOnly, enabled = enabled, role = Role.Checkbox, onValueChange = onPhotosOnly)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = state.photosOnly, onCheckedChange = null, enabled = enabled)
+            Text("Photos only (faster)", modifier = Modifier.padding(start = 12.dp))
+        }
+    }
+}
+
+@Composable
 private fun ScanSection(state: HomeUiState, onScan: () -> Unit) {
     val canScan = state.hasAccess && state.phase != Phase.Scanning && state.phase != Phase.Running
     Section("Scan") {
@@ -296,7 +335,6 @@ private fun ScanTable(scan: ScanResult) {
         TableRow("Photos and images", scan.photos)
         TableRow("Videos", scan.videos)
         TableRow("Skipped", scan.skipped)
-        Note("Skipped: small files, files already compressed, and formats the app does not handle.")
     }
 }
 
@@ -325,26 +363,48 @@ private fun EstimateSection(state: HomeUiState) {
         } else {
             val saved = scan.estimatedSavedBytes(state.level)
             Text("Free space after compression: about ${formatBytes(storage.free + saved)} (${formatBytes(saved)} freed)")
-            Note("Estimate only. Actual savings depend on your files.")
             if (scan.eligibleCount > MAX_FILES_PER_RUN) {
                 val runs = (scan.eligibleCount + MAX_FILES_PER_RUN - 1) / MAX_FILES_PER_RUN
                 Text(
-                    "You have ${"%,d".format(scan.eligibleCount)} files to compress. Android allows only " +
-                            "${"%,d".format(MAX_FILES_PER_RUN)} files per permission request, so please run " +
-                            "scan and compression $runs times to finish them all.",
+                    "${"%,d".format(scan.eligibleCount)} files found. Each run handles ${"%,d".format(MAX_FILES_PER_RUN)}, " +
+                            "so run scan and compression $runs times to finish them all.",
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Note("Each run handles the ${"%,d".format(MAX_FILES_PER_RUN)} biggest remaining files. After a run finishes, tap Scan again and start the next one.")
             }
         }
     }
 }
 
 @Composable
-private fun ActionSection(state: HomeUiState, onStart: () -> Unit, onStop: () -> Unit) {
+private fun ActionSection(
+    state: HomeUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onGuideRead: (Boolean) -> Unit,
+    onOpenGuide: () -> Unit,
+) {
     val ready = state.phase == Phase.Scanned && (state.scan?.eligibleCount ?: 0) > 0
+    val idle = state.phase != Phase.Running
     Section("Compression") {
-        Button(onClick = onStart, enabled = ready, modifier = Modifier.fillMaxWidth()) { Text("Start compression") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(if (idle) 1f else 0.5f)
+                    .toggleable(value = state.guideRead, enabled = idle, role = Role.Checkbox, onValueChange = onGuideRead)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = state.guideRead, onCheckedChange = null, enabled = idle)
+                Text("I have read the instructions", modifier = Modifier.padding(start = 12.dp))
+            }
+            TextButton(onClick = onOpenGuide) { Text("Read") }
+        }
+        Button(
+            onClick = onStart,
+            enabled = ready && state.guideRead,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Start compression") }
 
         if (state.phase == Phase.Running) {
             val p = state.progress
@@ -358,11 +418,12 @@ private fun ActionSection(state: HomeUiState, onStart: () -> Unit, onStop: () ->
                 } else {
                     Text("Processing ${p.done} of ${p.total} files")
                     if (p.current.isNotEmpty()) Note(p.current, maxLines = 1)
+                    if (p.filePercent in 1..99) Note("Current file: ${p.filePercent}%")
                 }
                 Note("Freed so far: ${formatBytes(p.savedBytes)}")
             }
             TextButton(onClick = onStop) { Text("Stop") }
-            Note("Keep the app in the background. Do not remove it from recent apps or force stop it, or the compression will stop.")
+            Text("Keep this screen open until it finishes.", color = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -378,7 +439,6 @@ private fun ResultSection(state: HomeUiState) {
         if (r.usedBefore > 0) ResultRow("Storage used before", formatBytes(r.usedBefore))
         ResultRow("Storage used after", formatBytes(r.usedAfter))
         ResultRow("Space freed", formatBytes(r.savedBytes))
-        Note("Your gallery may take a moment to show the new file sizes.")
     }
 }
 
@@ -437,7 +497,7 @@ internal fun formatBytes(bytes: Long): String {
 
 private val sampleStorage = DeviceStorage(total = 128L shl 30, free = 9L shl 30)
 private val sampleScan = ScanResult(KindSummary(840, 5L shl 30), KindSummary(60, 4L shl 30), KindSummary(340, 2L shl 30))
-private val noActions = Actions({}, {}, {}, {}, {}, {}, {})
+private val noActions = Actions({}, {}, {}, {}, {}, {}, {}, {}, {})
 @Preview(showBackground = true)
 @Composable
 private fun PreviewScanned() = CompressorForDriveTheme(dynamicColor = false) {

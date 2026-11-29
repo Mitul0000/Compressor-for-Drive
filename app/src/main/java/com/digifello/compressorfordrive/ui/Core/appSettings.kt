@@ -12,7 +12,13 @@ class AppSettings(context: Context) {
             .getOrDefault(CompressionLevel.BALANCED)
         set(value) = prefs.edit().putString("level", value.name).apply()
 
-    var chargingOnly: Boolean
-        get() = prefs.getBoolean("chargingOnly", false)
-        set(value) = prefs.edit().putBoolean("chargingOnly", value).apply()
+    /** The person ticked "I have read the instructions" on the Main screen. */
+    var guideRead: Boolean
+        get() = prefs.getBoolean("guideRead", false)
+        set(value) = prefs.edit().putBoolean("guideRead", value).apply()
+
+    /** Skip videos completely: photos finish many times faster than videos. */
+    var photosOnly: Boolean
+        get() = prefs.getBoolean("photosOnly", false)
+        set(value) = prefs.edit().putBoolean("photosOnly", value).apply()
 }

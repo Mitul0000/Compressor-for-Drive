@@ -79,11 +79,11 @@ class ScanResultTest {
     }
 
     @Test
-    fun biggestFilesComeFirst() {
-        val items = listOf(photo(1, 2 * mb), video(2, 90 * mb), photo(3, 6 * mb))
+    fun photosComeFirstThenSmallestVideos() {
+        val items = listOf(photo(1, 2 * mb), video(2, 90 * mb), photo(3, 6 * mb), video(4, 60 * mb))
         val out = items.classify(store(), CompressionLevel.BALANCED)
 
-        assertEquals(listOf(2L, 3L, 1L), out.candidates.map { it.id })
+        assertEquals(listOf(3L, 1L, 4L, 2L), out.candidates.map { it.id })
     }
 
     @Test

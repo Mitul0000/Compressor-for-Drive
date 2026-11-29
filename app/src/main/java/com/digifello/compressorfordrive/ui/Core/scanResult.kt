@@ -32,7 +32,11 @@ fun List<LocalMedia>.classify(store: ProcessedStore, level: CompressionLevel): S
             videos = eligible.filter { it.isVideo }.summary(),
             skipped = rest.summary(),
         ),
-        candidates = eligible.sortedByDescending { it.size },
+        // Photos first (largest first): they finish in about a second each, so progress is visible straight
+        // away. Videos come after, smallest first, so one huge video cannot hold up everything else.
+        candidates = eligible.sortedWith(
+            compareBy<LocalMedia> { it.isVideo }.thenBy { if (it.isVideo) it.size else -it.size }
+        ),
     )
 }
 

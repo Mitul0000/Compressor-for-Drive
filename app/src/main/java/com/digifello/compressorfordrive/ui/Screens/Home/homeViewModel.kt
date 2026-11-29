@@ -19,6 +19,7 @@ import com.digifello.compressorfordrive.ui.Core.AppSettings
 import com.digifello.compressorfordrive.ui.Core.CompressionLevel
 import com.digifello.compressorfordrive.ui.Core.CompressionWorker
 import com.digifello.compressorfordrive.ui.Core.DeviceStorage
+import com.digifello.compressorfordrive.ui.Core.KindSummary
 import com.digifello.compressorfordrive.ui.Core.LocalMedia
 import com.digifello.compressorfordrive.ui.Core.LocalScanner
 import com.digifello.compressorfordrive.ui.Core.MAX_FILES_PER_RUN
@@ -52,6 +53,7 @@ data class RunProgress(
     val skipped: Int = 0,
     val failed: Int = 0,
     val savedBytes: Long = 0,
+    val filePercent: Int = 0,
 )
 
 data class RunResult(
@@ -68,6 +70,8 @@ data class HomeUiState(
     val phase: Phase = Phase.Idle,
     val storage: DeviceStorage? = null,
     val level: CompressionLevel = CompressionLevel.BALANCED,
+    val photosOnly: Boolean = false,
+    val guideRead: Boolean = false,
     val scan: ScanResult? = null,
     val progress: RunProgress? = null,
     /** The job was started but the phone paused it (charger unplugged or battery low). */
@@ -86,6 +90,8 @@ class HomeViewModel(private val app: Application) : AndroidViewModel(app) {
             hasAccess = MediaAccess.hasAccess(app),
             storage = DeviceStorage.read(),
             level = settings.level,
+            photosOnly = settings.photosOnly,
+            guideRead = settings.guideRead,
         )
     )
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -126,6 +132,16 @@ class HomeViewModel(private val app: Application) : AndroidViewModel(app) {
 
 
 
+    fun setGuideRead(value: Boolean) {
+        settings.guideRead = value
+        _state.update { it.copy(guideRead = value) }
+    }
+
+    fun setPhotosOnly(value: Boolean) {
+        settings.photosOnly = value
+        _state.update { it.copy(photosOnly = value).invalidated() }
+    }
+
     /** A different level or scope changes which files qualify, so the old scan no longer applies. */
     private fun HomeUiState.invalidated() =
         if (phase == Phase.Scanned || phase == Phase.Done) copy(phase = Phase.Idle, scan = null) else this
@@ -144,9 +160,11 @@ class HomeViewModel(private val app: Application) : AndroidViewModel(app) {
                 val outcome = withContext(Dispatchers.IO) {
                     LocalScanner(app).scan().classify(ProcessedStore.forApp(app), s.level)
                 }
-                candidates = outcome.candidates
+                val photosOnly = s.photosOnly
+                candidates = if (photosOnly) outcome.candidates.filter { !it.isVideo } else outcome.candidates
+                val summary = if (photosOnly) outcome.summary.copy(videos = KindSummary(0, 0)) else outcome.summary
                 _state.update {
-                    it.copy(phase = Phase.Scanned, scan = outcome.summary, storage = DeviceStorage.read(), result = null)
+                    it.copy(phase = Phase.Scanned, scan = summary, storage = DeviceStorage.read(), result = null)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -288,6 +306,7 @@ class HomeViewModel(private val app: Application) : AndroidViewModel(app) {
         skipped = getInt(CompressionWorker.KEY_SKIPPED, 0),
         failed = getInt(CompressionWorker.KEY_FAILED, 0),
         savedBytes = getLong(CompressionWorker.KEY_SAVED, 0L),
+        filePercent = getInt(CompressionWorker.KEY_FILE_PERCENT, 0),
     )
 
     private fun RunProgress.toData() = workDataOf(
