@@ -1,22 +1,37 @@
 package com.digifello.compressorfordrive.ui.Screens.Guide
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 /** The full "how to use" page. The Main screen stays short and points here. */
@@ -41,8 +56,15 @@ fun GuideScreen(onBack: () -> Unit) {
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Text(
+                "Tap a topic to read the details.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+
             GuideSection(
                 "Most important: keep the screen open",
                 "While compressing, keep this app open on screen and keep the phone charging.\n\n" +
@@ -51,7 +73,8 @@ fun GuideScreen(onBack: () -> Unit) {
                         "The app keeps the screen on by itself while it works, so you can lay the phone down " +
                         "(turn the brightness down to save heat).\n\n" +
                         "Please do not press Home or switch to other apps, and do not remove the app from recent apps " +
-                        "or force stop it. That can stop the compression."
+                        "or force stop it. That can stop the compression.",
+                startExpanded = true,
             )
 
             GuideSection(
@@ -150,10 +173,48 @@ fun GuideScreen(onBack: () -> Unit) {
     }
 }
 
+/** A collapsible section: tap the title to show or hide the details. */
 @Composable
-private fun GuideSection(title: String, body: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Text(body, style = MaterialTheme.typography.bodyMedium)
+private fun GuideSection(title: String, body: String, startExpanded: Boolean = false) {
+    var expanded by rememberSaveable(title) { mutableStateOf(startExpanded) }
+    val arrowRotation by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
+
+    OutlinedCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.rotate(arrowRotation),
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    body.split("\n\n").forEach { paragraph ->
+                        Text(
+                            paragraph,
+                            style = MaterialTheme.typography.bodyMedium,
+                            lineHeight = MaterialTheme.typography.bodyMedium.lineHeight * 1.2f,
+                        )
+                    }
+                }
+            }
+        }
     }
 }

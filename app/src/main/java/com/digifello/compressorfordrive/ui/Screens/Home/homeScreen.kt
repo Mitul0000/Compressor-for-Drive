@@ -21,6 +21,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -385,6 +386,8 @@ private fun ActionSection(
 ) {
     val ready = state.phase == Phase.Scanned && (state.scan?.eligibleCount ?: 0) > 0
     val idle = state.phase != Phase.Running
+    val canStart = ready && state.guideRead
+    var blockedMessage by remember { mutableStateOf<String?>(null) }
     Section("Compression") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -400,9 +403,32 @@ private fun ActionSection(
             }
             TextButton(onClick = onOpenGuide) { Text("Read") }
         }
+        if (idle && !ready && state.phase != Phase.Scanning && state.phase != Phase.Scanned) {
+            Text(
+                "Tap \"Scan this phone\" first, then compress.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        // The button looks inactive until it can be used, but stays tappable so we can explain what is missing.
         Button(
-            onClick = onStart,
-            enabled = ready && state.guideRead,
+            onClick = {
+                if (canStart) {
+                    onStart()
+                } else {
+                    blockedMessage = when {
+                        state.phase == Phase.Scanning -> "The scan is still running. Please wait until it finishes, then tap Start compression."
+                        state.phase != Phase.Scanned -> "Please tap \"Scan this phone\" first. The app needs to find your photos and videos before it can compress them."
+                        (state.scan?.eligibleCount ?: 0) == 0 -> "There is nothing to compress right now."
+                        else -> "Please tick \"I have read the instructions\" first, then tap Start compression."
+                    }
+                }
+            },
+            enabled = idle,
+            colors = if (canStart) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            ),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Start compression") }
 
@@ -425,6 +451,15 @@ private fun ActionSection(
             TextButton(onClick = onStop) { Text("Stop") }
             Text("Keep this screen open until it finishes.", color = MaterialTheme.colorScheme.primary)
         }
+    }
+
+    blockedMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { blockedMessage = null },
+            title = { Text("Not ready yet") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { blockedMessage = null }) { Text("OK") } },
+        )
     }
 }
 
