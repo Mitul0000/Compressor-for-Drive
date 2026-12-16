@@ -48,9 +48,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -67,6 +74,9 @@ import com.digifello.compressorfordrive.ui.Core.estimatedSavedBytes
 import com.digifello.compressorfordrive.ui.theme.CompressorForDriveTheme
 import java.text.DateFormat
 import java.util.Date
+
+/** Public privacy policy page. Shown as a tappable link next to the "I have read the instructions" tick box. */
+private const val PRIVACY_POLICY_URL = "https://storage-compressor.digifello.dev/"
 
 @Composable
 fun HomeScreen(vm: HomeViewModel, onOpenGuide: () -> Unit = {}) {
@@ -399,7 +409,7 @@ private fun ActionSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(checked = state.guideRead, onCheckedChange = null, enabled = idle)
-                Text("I have read the instructions", modifier = Modifier.padding(start = 12.dp))
+                AgreementText(modifier = Modifier.weight(1f).padding(start = 12.dp))
             }
             TextButton(onClick = onOpenGuide) { Text("Read") }
         }
@@ -420,7 +430,7 @@ private fun ActionSection(
                         state.phase == Phase.Scanning -> "The scan is still running. Please wait until it finishes, then tap Start compression."
                         state.phase != Phase.Scanned -> "Please tap \"Scan this phone\" first. The app needs to find your photos and videos before it can compress them."
                         (state.scan?.eligibleCount ?: 0) == 0 -> "There is nothing to compress right now."
-                        else -> "Please tick \"I have read the instructions\" first, then tap Start compression."
+                        else -> "Please tick \"I have read the instructions and agree to the Privacy Policy\" first, then tap Start compression."
                     }
                 }
             },
@@ -461,6 +471,34 @@ private fun ActionSection(
             confirmButton = { TextButton(onClick = { blockedMessage = null }) { Text("OK") } },
         )
     }
+}
+
+/**
+ * "I have read the instructions and agree to the Privacy Policy", with "Privacy Policy" as a tappable link.
+ * Tapping the link opens the policy in the browser and does not change the tick box.
+ */
+@Composable
+private fun AgreementText(modifier: Modifier = Modifier) {
+    val uriHandler = LocalUriHandler.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val text = buildAnnotatedString {
+        append("I have read the instructions and agree to the ")
+        withLink(
+            LinkAnnotation.Url(
+                url = PRIVACY_POLICY_URL,
+                styles = TextLinkStyles(SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)),
+            ) {
+                // Never crash if the phone has no browser installed.
+                try {
+                    uriHandler.openUri(PRIVACY_POLICY_URL)
+                } catch (_: Exception) {
+                }
+            }
+        ) {
+            append("Privacy Policy")
+        }
+    }
+    Text(text, modifier = modifier)
 }
 
 @Composable
